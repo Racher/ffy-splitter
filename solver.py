@@ -46,22 +46,40 @@ first), pruning pure reorderings.
 
 import sys
 from collections import Counter
-from itertools import combinations_with_replacement
-from typing import Dict, Iterable, List, Optional, Tuple
+from collections.abc import Iterable, Iterator
 
-Hand = Tuple[int, ...]          # sorted-descending multiset of ints
+Hand = tuple[int, ...]          # sorted-descending multiset of ints
 DIVISOR_MAX = 3                 # default inclusive upper limit; divisors are 2..N
 MIN_DIVISOR = 2                 # smallest meaningful divisor
 MERGE_MAX = 2                   # largest card group merged before a split (1 = no merges)
 
 
-def _divisor_range(divisor_max: int) -> Tuple[int, ...]:
+def _divisor_range(divisor_max: int) -> tuple[int, ...]:
     """Expand an inclusive upper limit N into the divisor tuple ``(2, 3, ..., N)``."""
     return tuple(range(MIN_DIVISOR, divisor_max + 1))
 
-SplitMove = Tuple[Tuple[int, ...], int, int, int]   # (merged group, divisor, piece, feedback)
+SplitMove = tuple[tuple[int, ...], int, int, int]   # (merged group, divisor, piece, feedback)
 # solve() result: (n_splits, step-1 feedback or None, list of (hand_after, move))
-Solution = Tuple[int, Optional[int], List[Tuple[Hand, SplitMove]]]
+Solution = tuple[int, int | None, list[tuple[Hand, SplitMove]]]
+
+
+def _combos_with_replacement(values: list[int], size: int) -> Iterator[tuple[int, ...]]:
+    """All ``size``-length combinations drawn from ``values`` with repeats
+    allowed, in input order -- a drop-in for
+    itertools.combinations_with_replacement. Yields tuples.
+    """
+    n = len(values)
+
+    def build(start: int, combo: list[int]) -> Iterator[tuple[int, ...]]:
+        if len(combo) == size:
+            yield tuple(combo)
+            return
+        for i in range(start, n):
+            combo.append(values[i])
+            yield from build(i, combo)       # ``i`` (not i+1) allows repeats
+            combo.pop()
+
+    yield from build(0, [])
 
 
 # --------------------------------------------------------------------------- #
@@ -81,10 +99,10 @@ def refines(hand: Hand, goal: Iterable[int]) -> bool:
     if hv and bins0 and hv[0] > bins0[0]:   # one piece already too big for any bin
         return False
 
-    memo: Dict[Tuple[int, Tuple[int, ...]], bool] = {}
+    memo: dict[tuple[int, tuple[int, ...]], bool] = {}
     n = len(hv)
 
-    def place(i: int, caps: Tuple[int, ...]) -> bool:
+    def place(i: int, caps: tuple[int, ...]) -> bool:
         # Every element placed => all capacity used (sums are equal) => done.
         if i == n:
             return True
@@ -92,7 +110,7 @@ def refines(hand: Hand, goal: Iterable[int]) -> bool:
         if cached is not None:
             return cached
         v = hv[i]
-        tried: set = set()
+        tried: set[int] = set()
         caps_list = list(caps)
         result = False
         for j, c in enumerate(caps_list):
@@ -112,7 +130,7 @@ def refines(hand: Hand, goal: Iterable[int]) -> bool:
 # --------------------------------------------------------------------------- #
 # Move generation: hand-shape branching, feedback-free.                       #
 # --------------------------------------------------------------------------- #
-def _split_neighbors(hand: Hand, divisors: Tuple[int, ...]):
+def _split_neighbors(hand: Hand, divisors: tuple[int, ...]) -> Iterator[tuple[Hand, SplitMove]]:
     """Yield ``(new_hand, (group, divisor, piece, 0))`` for each legal split.
 
     A move takes a small ``group`` of cards (size 1..MERGE_MAX), sums them
@@ -133,7 +151,7 @@ def _split_neighbors(hand: Hand, divisors: Tuple[int, ...]):
     values = sorted(base, reverse=True)
     max_size = 1 if n == 1 else min(MERGE_MAX, n - 1)
     for size in range(1, max_size + 1):
-        for group in combinations_with_replacement(values, size):
+        for group in _combos_with_replacement(values, size):
             if any(group.count(v) > base[v] for v in set(group)):
                 continue                          # group not available in the hand
             s = sum(group)
@@ -155,9 +173,9 @@ def _split_neighbors(hand: Hand, divisors: Tuple[int, ...]):
 # --------------------------------------------------------------------------- #
 # DFS with branch-and-bound.                                                   #
 # --------------------------------------------------------------------------- #
-def _best_path(start_hand: Hand, goal: Hand, divisors: Tuple[int, ...],
-               limit: int, cost_bound: Optional[Tuple[int, int]] = None
-               ) -> Optional[Tuple[int, int, List[Tuple[Hand, SplitMove]]]]:
+def _best_path(start_hand: Hand, goal: Hand, divisors: tuple[int, ...],
+               limit: int, cost_bound: tuple[int, int] | None = None
+               ) -> tuple[int, int, list[tuple[Hand, SplitMove]]] | None:
     """Lexicographically cheapest feedback-free path (depth <= ``limit``)
     refining ``goal``, or None.
 
@@ -173,7 +191,7 @@ def _best_path(start_hand: Hand, goal: Hand, divisors: Tuple[int, ...],
     early break when the rank exceeds the predecessor's, forcing a
     non-increasing dividend along the path.
     """
-    best: Optional[Tuple[int, int, List[Tuple[Hand, SplitMove]]]] = None
+    best: tuple[int, int, list[tuple[Hand, SplitMove]]] | None = None
     improved = False
 
     def move_rank(mv: SplitMove) -> int:
@@ -183,7 +201,7 @@ def _best_path(start_hand: Hand, goal: Hand, divisors: Tuple[int, ...],
     bound = cost_bound
 
     def go(hand: Hand, depth: int, divsum: int, prev_rank: int,
-           path: List[Tuple[Hand, SplitMove]]) -> None:
+           path: list[tuple[Hand, SplitMove]]) -> None:
         nonlocal best, improved, bound
         if refines(hand, goal):
             cand = (depth, divsum)
@@ -219,7 +237,7 @@ def _best_path(start_hand: Hand, goal: Hand, divisors: Tuple[int, ...],
 # Top-level solve: outer feedback loop, feedback-free DFS per f.              #
 # --------------------------------------------------------------------------- #
 def solve(goal: Iterable[int], max_turns: int = 4,
-          divisors: int = DIVISOR_MAX) -> Optional[Solution]:
+          divisors: int = DIVISOR_MAX) -> Solution | None:
     """Lexicographically best solution, or None. "Best" is
     ``(n_splits, sum_of_divisors)``: fewest splits first, then the smallest
     total of the divisors used among those minimum-split solutions.
@@ -239,8 +257,8 @@ def solve(goal: Iterable[int], max_turns: int = 4,
     goal_t: Hand = tuple(sorted(goal, reverse=True))
     base_sum = sum(goal_t)
 
-    best: Optional[Solution] = None
-    best_cost: Optional[Tuple[int, int]] = None
+    best: Solution | None = None
+    best_cost: tuple[int, int] | None = None
     for f in range(divisor_set[-1]):
         start_hand: Hand = (base_sum + f,)
         g0 = tuple(sorted(goal_t + ((f,) if f else ()), reverse=True))
@@ -283,7 +301,7 @@ def compact_solution(solution: Solution) -> str:
     return "[" + ",".join(terms) + "]"
 
 
-def solution_cost(solution: Solution) -> Tuple[int, int]:
+def solution_cost(solution: Solution) -> tuple[int, int]:
     """(n_splits, divisor_sum) summarising a solve() result."""
     n_splits, _f, path = solution
     return n_splits, sum(d for _, (_, d, _, _) in path)
