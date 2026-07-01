@@ -26,22 +26,24 @@ change the optima of any tested case.
 
 Search
 ------
-Depth-first branch-and-bound over hand multisets. The cost of a solution is
-the *lexicographic* tuple ``(n_splits, sum_of_divisors)``: fewest splits first,
-then smallest total of the divisors used among those minimum-split solutions.
+Level-synchronised over hand multisets, not recursive branch-and-bound or
+memoisation: every step is a plain list/dict operation over "the current
+depth's reachable hands," and depth only ever advances after confirming no
+shallower solution exists. The cost of a solution is the *lexicographic*
+tuple ``(n_splits, sum_of_divisors)``: fewest splits first, then smallest
+total of the divisors used among those minimum-split solutions.
 
-Step-1 feedback ``f`` is enumerated as an *outer* loop in ``solve``: for each
-``f`` in ``0..max(divisors)-1`` we pad the start hand to ``(sum(GOAL)+f,)``
-and augment GOAL with one bucket of value ``f``, then run a feedback-free
-DFS. The best ``(n_splits, divsum)`` so far is carried into subsequent
-``f`` iterations as a bound, so later ``f`` searches abort once they can no
-longer improve.
-
-Each DFS frame is ``(hand, depth, divsum, prev_rank, path)``. Moves are
-ranked by ``dividend * 10000 - divisor`` and emitted in ascending rank, with
-an early break when the rank exceeds the previous frame's. This forces a
-non-increasing dividend along the path (and within ties, larger divisors
-first), pruning pure reorderings.
+Step-1 feedback ``f`` pads the start hand to ``(sum(GOAL)+f,)`` and augments
+GOAL with one bucket of value ``f``, for each ``f`` in ``0..max(divisors)-1``.
+Each ``f`` is its own independent packing problem (refining one ``f``'s goal
+says nothing about another's), so a hand is only ever compared against
+other hands from the *same* ``f``. ``solve`` keeps one "frontier" (hand ->
+cheapest divsum reaching it) per ``f``, all starting at depth 0; at each
+depth it checks every ``f``'s frontier against that ``f``'s own goal, and
+only expands every frontier by one more split (``_expand_frontier``) if
+none refine yet. No bound or cache is carried between ``f`` values, between
+depths, or between ``refines``'s own bin-by-bin steps -- see
+``_expand_frontier``, ``refines``, and ``solve``.
 """
 
 import sys
@@ -85,46 +87,72 @@ def _combos_with_replacement(values: list[int], size: int) -> Iterator[tuple[int
 # --------------------------------------------------------------------------- #
 # Win condition: does HAND refine GOAL?                                        #
 # --------------------------------------------------------------------------- #
+def _submultisets_summing_to(state: tuple[int, ...], target: int) -> Iterator[tuple[int, ...]]:
+    """Every distinct sub-multiset of ``state`` summing to exactly ``target``.
+
+    Each distinct value present in ``state`` is decided on once -- how many
+    of its copies (0..available) to take -- so no permutation of the same
+    sub-multiset is ever produced twice.
+    """
+    counts = sorted(Counter(state).items(), reverse=True)   # [(value, avail), ...] desc
+    n = len(counts)
+    chosen: list[int] = []
+
+    def build(idx: int, remaining: int) -> Iterator[tuple[int, ...]]:
+        if remaining == 0:
+            yield tuple(chosen)
+            return
+        if idx == n:
+            return
+        value, avail = counts[idx]
+        max_take = min(avail, remaining // value)
+        for take in range(max_take, -1, -1):
+            chosen.extend([value] * take)
+            yield from build(idx + 1, remaining - value * take)
+            del chosen[len(chosen) - take:]
+
+    yield from build(0, target)
+
+
+def _remove(state: tuple[int, ...], sub: tuple[int, ...]) -> tuple[int, ...]:
+    """``state`` with the elements of sub-multiset ``sub`` removed."""
+    remainder = Counter(state)
+    remainder.subtract(sub)
+    return tuple(sorted((v for v, k in remainder.items() for _ in range(k)), reverse=True))
+
+
 def refines(hand: Hand, goal: Iterable[int]) -> bool:
     """True iff hand can be partitioned into groups whose sums are exactly goal.
 
-    Backtracking that places the largest hand element first into a bin with
-    enough remaining capacity; bins are kept sorted so equal-capacity bins are
-    tried once and memoisation is effective.
+    Bin-by-bin table walk, not recursive backtracking: process goal's
+    capacities largest-first, holding the *set* of distinct "remaining hand"
+    multisets still reachable. Filling one bin expands every current state
+    by every distinct sub-multiset summing to that bin's capacity
+    (``_submultisets_summing_to``) and replaces it with what's left; the
+    resulting states are deduplicated before the next bin. This is a
+    table-shaped restatement of memoised backtracking: the per-bin dedupe
+    collapses branches from different upstream choices that converge on the
+    same remaining hand -- exactly what a recursive memo cache would
+    collapse -- but as a plain expand-then-remove-duplicates step with no
+    cache threaded through recursion. hand refines goal iff the empty hand
+    survives after the last bin.
     """
-    bins0 = tuple(sorted(goal, reverse=True))
-    if sum(hand) != sum(bins0) or len(hand) < len(bins0):
+    caps = sorted(goal, reverse=True)
+    if sum(hand) != sum(caps) or len(hand) < len(caps):
         return False
     hv = sorted(hand, reverse=True)
-    if hv and bins0 and hv[0] > bins0[0]:   # one piece already too big for any bin
+    if hv and caps and hv[0] > caps[0]:   # one piece already too big for any bin
         return False
 
-    memo: dict[tuple[int, tuple[int, ...]], bool] = {}
-    n = len(hv)
-
-    def place(i: int, caps: tuple[int, ...]) -> bool:
-        # Every element placed => all capacity used (sums are equal) => done.
-        if i == n:
-            return True
-        cached = memo.get((i, caps))
-        if cached is not None:
-            return cached
-        v = hv[i]
-        tried: set[int] = set()
-        caps_list = list(caps)
-        result = False
-        for j, c in enumerate(caps_list):
-            if c >= v and c not in tried:
-                tried.add(c)
-                caps_list[j] = c - v
-                if place(i + 1, tuple(sorted(caps_list, reverse=True))):
-                    result = True
-                    break
-                caps_list[j] = c
-        memo[(i, caps)] = result
-        return result
-
-    return place(0, bins0)
+    states = {tuple(hv)}
+    for c in caps:
+        next_states = {_remove(state, sub)
+                       for state in states
+                       for sub in _submultisets_summing_to(state, c)}
+        if not next_states:
+            return False
+        states = next_states
+    return () in states
 
 
 # --------------------------------------------------------------------------- #
@@ -171,70 +199,32 @@ def _split_neighbors(hand: Hand, divisors: tuple[int, ...]) -> Iterator[tuple[Ha
 
 
 # --------------------------------------------------------------------------- #
-# DFS with branch-and-bound.                                                   #
+# One level of frontier at a time: expand, dedupe, check, only then deepen.    #
 # --------------------------------------------------------------------------- #
-def _best_path(start_hand: Hand, goal: Hand, divisors: tuple[int, ...],
-               limit: int, cost_bound: tuple[int, int] | None = None
-               ) -> tuple[int, int, list[tuple[Hand, SplitMove]]] | None:
-    """Lexicographically cheapest feedback-free path (depth <= ``limit``)
-    refining ``goal``, or None.
+# hand -> (divsum, trace) for every hand reachable in *exactly* the current
+# number of splits, deduped to the cheapest divsum per hand.
+Frontier = dict[Hand, tuple[int, list[tuple[Hand, SplitMove]]]]
 
-    Depth-first search with branch-and-bound on ``(n_splits, divsum)``:
-    every move whose ``(depth+1, divsum+d)`` cannot beat the best-so-far is
-    cut. ``cost_bound`` (if given) seeds the bound so the outer feedback
-    loop's previous best prunes searches that cannot improve on it; None is
-    returned when no path strictly beats that seed.
 
-    Canonical-ordering cut: each move has a rank ``dividend * 10000 - divisor``
-    (so larger dividend ranks higher, and within the same dividend a larger
-    divisor ranks lower). Sibling moves are emitted in ascending rank with an
-    early break when the rank exceeds the predecessor's, forcing a
-    non-increasing dividend along the path.
+def _expand_frontier(frontier: Frontier, divisors: tuple[int, ...]) -> Frontier:
+    """One more split from every hand in ``frontier``, deduped to the
+    cheapest divsum per resulting hand.
+
+    Plain expand-then-keep-cheapest pass, no cache carried between calls --
+    each call only ever looks at the frontier handed to it.
     """
-    best: tuple[int, int, list[tuple[Hand, SplitMove]]] | None = None
-    improved = False
-
-    def move_rank(mv: SplitMove) -> int:
-        group, d, _piece, _f = mv
-        return sum(group) * 10000 - d
-
-    bound = cost_bound
-
-    def go(hand: Hand, depth: int, divsum: int, prev_rank: int,
-           path: list[tuple[Hand, SplitMove]]) -> None:
-        nonlocal best, improved, bound
-        if refines(hand, goal):
-            cand = (depth, divsum)
-            if bound is None or cand < bound:
-                best = (depth, divsum, list(path))
-                bound = cand
-                improved = True
-            return
-        if depth >= limit:
-            return
-        moves = sorted(_split_neighbors(hand, divisors), key=lambda m: move_rank(m[1]))
-        for new_hand, mv in moves:
-            r = move_rank(mv)
-            if r > prev_rank:
-                break                             # rest are even larger
-            d = mv[1]
-            new_divsum = divsum + d
-            if bound is not None:
-                bd, bs = bound
-                if depth + 1 > bd:
-                    continue
-                if depth + 1 == bd and new_divsum >= bs:
-                    continue
-            path.append((new_hand, mv))
-            go(new_hand, depth + 1, new_divsum, r, path)
-            path.pop()
-
-    go(start_hand, 0, 0, sys.maxsize, [])
-    return best if improved else None
+    next_frontier: Frontier = {}
+    for hand, (divsum, path) in frontier.items():
+        for new_hand, mv in _split_neighbors(hand, divisors):
+            new_divsum = divsum + mv[1]
+            cur = next_frontier.get(new_hand)
+            if cur is None or new_divsum < cur[0]:
+                next_frontier[new_hand] = (new_divsum, path + [(new_hand, mv)])
+    return next_frontier
 
 
 # --------------------------------------------------------------------------- #
-# Top-level solve: outer feedback loop, feedback-free DFS per f.              #
+# Top-level solve: every f's frontier advances one depth at a time.           #
 # --------------------------------------------------------------------------- #
 def solve(goal: Iterable[int], max_turns: int = 4,
           divisors: int = DIVISOR_MAX) -> Solution | None:
@@ -242,12 +232,28 @@ def solve(goal: Iterable[int], max_turns: int = 4,
     ``(n_splits, sum_of_divisors)``: fewest splits first, then the smallest
     total of the divisors used among those minimum-split solutions.
 
-    Step-1 feedback is enumerated as an outer loop: for each ``f`` in
-    ``0..max(divisors)-1``, the start hand is padded to ``(sum(goal)+f,)``
-    and the goal gains a bucket of value ``f``, then a feedback-free DFS
-    refines that augmented goal. The best ``(n_splits, divsum)`` so far is
-    carried into subsequent searches as a cost bound so later ``f`` aborts
-    early once it can no longer improve.
+    Step-1 feedback pads the start hand to ``(sum(goal)+f,)`` and gives the
+    goal an extra bucket of value ``f``, for each ``f`` in
+    ``0..max(divisors)-1``. Each ``f`` is its *own* packing problem --
+    refining the goal reached under ``f=1`` says nothing about ``f=3``'s
+    (different) goal -- so a hand is only ever compared against hands from
+    the *same* ``f``.
+
+    Depth advances one level at a time, in lock-step across every ``f``:
+      1. Every ``f`` starts with a one-hand frontier (the padded start hand).
+      2. At each depth, check every current frontier hand (across all ``f``)
+         against its own goal; if any refine, the cheapest by
+         ``(divsum, f)`` wins outright -- a solution at this depth always
+         beats anything requiring more splits, so there is no reason to
+         look deeper.
+      3. Otherwise, ``_expand_frontier`` advances every ``f``'s frontier by
+         one more split and the loop repeats, up to ``max_turns``.
+
+    This is an incremental depth limit rather than a single search to a
+    fixed ``max_turns``: once *any* ``f`` finds a solution at depth ``d``,
+    the frontiers are never expanded to ``d+1`` -- for goals whose answer is
+    shallower than ``max_turns``, this skips generating the (frequently much
+    larger) unused deeper levels entirely.
 
     ``divisors`` is the inclusive upper limit N of the allowed divisor range;
     the solver may split using any divisor in ``2..N``. ``max_turns`` caps
@@ -257,26 +263,32 @@ def solve(goal: Iterable[int], max_turns: int = 4,
     goal_t: Hand = tuple(sorted(goal, reverse=True))
     base_sum = sum(goal_t)
 
-    best: Solution | None = None
-    best_cost: tuple[int, int] | None = None
-    for f in range(divisor_set[-1]):
-        start_hand: Hand = (base_sum + f,)
-        g0 = tuple(sorted(goal_t + ((f,) if f else ()), reverse=True))
-        limit = max_turns if best_cost is None else best_cost[0]
-        result = _best_path(start_hand, g0, divisor_set, limit, best_cost)
-        if result is None:
-            continue
-        n_splits, divsum, path = result
-        best_cost = (n_splits, divsum)
-        if path and f:
-            # The first move's group is (base_sum+f,) -- the padded start
-            # hand. Re-render as the unpadded card with f promoted into the
-            # move's feedback field so compact_solution shows e.g.
-            # "(61+f2)/7" rather than "(63)/7".
-            first_hand_after, (_orig, d0, piece0, _) = path[0]
-            path = [(first_hand_after, ((base_sum,), d0, piece0, f))] + path[1:]
-        best = (n_splits, f if f else None, path)
-    return best
+    goal_by_f: dict[int, Hand] = {
+        f: tuple(sorted(goal_t + ((f,) if f else ()), reverse=True))
+        for f in range(divisor_set[-1])}
+    frontier_by_f: dict[int, Frontier] = {
+        f: {(base_sum + f,): (0, [])} for f in goal_by_f}
+
+    for depth in range(max_turns + 1):
+        winners = sorted(
+            (divsum, f, hand, path)
+            for f, frontier in frontier_by_f.items()
+            for hand, (divsum, path) in frontier.items()
+            if refines(hand, goal_by_f[f]))
+        if winners:
+            divsum, f, hand, path = winners[0]
+            if path and f:
+                # The first move's group is (base_sum+f,) -- the padded
+                # start hand. Re-render as the unpadded card with f promoted
+                # into the move's feedback field so compact_solution shows
+                # e.g. "(61+f2)/7" rather than "(63)/7".
+                first_hand_after, (_orig, d0, piece0, _) = path[0]
+                path = [(first_hand_after, ((base_sum,), d0, piece0, f))] + path[1:]
+            return depth, f if f else None, path
+        if depth == max_turns:
+            return None
+        frontier_by_f = {f: _expand_frontier(frontier, divisor_set)
+                          for f, frontier in frontier_by_f.items()}
 
 
 # --------------------------------------------------------------------------- #
