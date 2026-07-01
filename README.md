@@ -45,7 +45,7 @@ page detects every item whose output is split among two or more consumers and
 solves each as its own problem (goal = the consumer shares over a common
 denominator).
 
-Hosted build lives on GitHub Pages at `https://<user>.github.io/ffy/`.
+Hosted build lives on GitHub Pages at `https://<user>.github.io/ffy-splitter/`.
 
 ## Command-line tests
 
