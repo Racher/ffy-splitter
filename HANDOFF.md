@@ -45,10 +45,13 @@ over a small pooled set of candidates.
 
 - All 5 self-test cases (`python solver.py`) still pass, with identical
   `(n_splits, divsum)` costs and traces as before any of this rewrite.
-- Cross-checked against an independent brute-force recomputation of the
-  true global minimum (every `f`, every hand, no dedup shortcuts) across
+- Spot-checked against an independent naive recomputation of the same
+  restricted search (every `f`, every hand, no dedup shortcuts) across
   60-80 randomized `(goal, divisors, max_turns)` combinations at two
-  different points in the rewrite — zero mismatches either time.
+  different points in the rewrite — zero mismatches either time. This is a
+  regression check on the rewrite, not evidence of global optimality: the
+  brute force shared the solver's move-set restrictions (`MERGE_MAX`,
+  first-turn-only feedback).
 - Roughly 2.3x faster overall on the 5 self-test cases after the
   incremental depth limit, versus the (still-correct, but wasteful)
   fixed-depth-per-`f` version that preceded it.
