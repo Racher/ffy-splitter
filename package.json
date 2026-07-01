@@ -1,0 +1,10 @@
+{
+  "name": "split-solver",
+  "version": "1.0.0",
+  "description": "Solver for a small split/merge number puzzle.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT"
+}

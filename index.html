@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>split-solver</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto;
+           padding: 0 1rem; line-height: 1.4; }
+    h1 { margin-bottom: 0.25rem; }
+    p.sub { color: #555; margin-top: 0; }
+    label { display: block; margin: 0.9rem 0 0.25rem; font-weight: 600; }
+    textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace;
+               font-size: 0.95rem; padding: 0.5rem; }
+    .row { display: flex; gap: 1.25rem; align-items: end; margin-top: 0.9rem; }
+    input[type=number] { width: 5rem; padding: 0.35rem; font-size: 1rem; }
+    button { padding: 0.5rem 1.5rem; font-size: 1rem; cursor: pointer; }
+    #out { background: #fafafa; }
+  </style>
+</head>
+<body>
+  <h1>split-solver</h1>
+  <p class="sub">Enter a goal multiset as CSV (commas, spaces, or newlines), or paste a
+  full factory-planner export to solve every split problem in it. Then Run.</p>
+
+  <label for="goal">Goal or problem export</label>
+  <textarea id="goal" rows="6" placeholder="8, 6, 16, 25, 8, 17&#10;&#10;— or paste a full CSV export —"></textarea>
+
+  <div class="row">
+    <div>
+      <label for="divisors">Divisor cap (2..N)</label>
+      <input id="divisors" type="number" min="2" value="8">
+    </div>
+    <div>
+      <label for="turns">Max turns</label>
+      <input id="turns" type="number" min="1" value="4">
+    </div>
+    <div>
+      <button id="run">Run</button>
+    </div>
+  </div>
+
+  <label for="out">Result</label>
+  <textarea id="out" rows="8" readonly placeholder="Result appears here. Tip: Ctrl/Cmd+Enter in the Goal box also runs."></textarea>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

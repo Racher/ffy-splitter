@@ -26,24 +26,52 @@ The winning tie-breakers are, in order:
 2. smallest sum of the divisors used.
 
 > The current solver applies a few compromises for tractability and does **not**
-> guarantee a globally perfect solution. See `solver.py` for what it actually
+> guarantee a globally perfect solution. See `solver.js` for what it actually
 > searches and its current limits.
 
-## Quick start
+## Use it in the browser
+
+It's static — just an HTML page and ES modules, no build step. Serve the folder
+and open it (ES-module imports don't work over `file://`):
 
 ```bash
-python solver.py
+python -m http.server 8000      # or: npx serve .
+# then open http://localhost:8000/
 ```
 
-Runs the built-in self-test cases, printing `PASS`/`FAIL` per case. Exits
-non-zero if any case regresses, so it doubles as a regression test.
+Paste the goal multiset as CSV into the Goal box, set the divisor cap, and Run.
+You can also paste a full factory-planner export (see `sample-problem.csv`): the
+page detects every item whose output is split among two or more consumers and
+solves each as its own problem (goal = the consumer shares over a common
+denominator).
 
-For programmatic use, import `solve` from `solver.py`. Its signature, defaults,
-and output format are documented inline in the source.
+Hosted build lives on GitHub Pages at `https://<user>.github.io/ffy/`.
+
+## Command-line tests
+
+The solver is a pure module (`solver.js`), so the self-test runs under Node with
+no dependencies:
+
+```bash
+node --test        # or: npm test
+```
+
+Each of the pinned cases must solve to its expected split count and divisor sum;
+the runner exits non-zero on any regression.
+
+For programmatic use, `import { solve } from "./solver.js"`. Its signature,
+defaults, and output format are documented inline in the source.
 
 ## Files
 
 | File | Purpose |
 |------|---------|
-| `solver.py` | the solver (engine + formatter + self-test `main()`) |
+| `solver.js` | the solver engine + formatter (pure ES module, no DOM/Node deps) |
+| `solver.test.js` | `node:test` self-test over the pinned cases |
+| `parser.js` | turns a factory-planner CSV export into split problems (pure module) |
+| `parser.test.js` | `node:test` checks the parser against `sample-problem.csv` |
+| `sample-problem.csv` | an example export containing five split problems |
+| `index.html` | the page (two text boxes + Run) |
+| `app.js` | browser glue: reads inputs, calls the solver, writes the result |
+| `package.json` | marks the package as ESM and wires `npm test` |
 | `README.md` | this file |

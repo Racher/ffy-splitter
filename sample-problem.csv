@@ -1,0 +1,21 @@
+"http://localhost:4200/ffy/list?o=stellar-research-bot**3&iex=F*BD*BF*BL~BM&v=11"
+Item,Items,Surplus,Inputs,Outputs,Targets,Belts,Belt,Recipe,Machines,Machine,Modules
+stellar-research-bot,=0,=1.5,"quantum-bot-chassis:1,high-energy-connector:1,provider-cargo-hold:1,command-core:1","stellar-research-bot:1",,=1/180,connector,stellar-research-bot,=1,ship-assembler,"0 duplicator-artifact"
+quantum-bot-chassis,=4.5,,"quantum-computer:1,singularity-field-generator:1,plasma-engine-parts:1","quantum-bot-chassis:1","stellar-research-bot:1",=1/60,connector,quantum-bot-chassis,=0.12,assembler,"0 duplicator-artifact"
+singularity-field-generator,=4.5,,"mass-energy-converter:1,ai-controller-circuit:9/53,fabricator:1","singularity-field-generator:1","quantum-bot-chassis:1",=1/60,connector,singularity-field-generator,=0.15,assembler,"0 duplicator-artifact"
+mass-energy-converter,=18,,"robotic-parts:0.3,medium-density-structure:6/29","mass-energy-converter:1","singularity-field-generator:1",=1/15,connector,mass-energy-converter,=6,assembler,"0 duplicator-artifact"
+fabricator,=9,,"robotic-parts:0.3,low-density-structure:6/61","fabricator:1","singularity-field-generator:1",=1/30,connector,fabricator,=0.3,assembler,"0 duplicator-artifact"
+quantum-computer,=13.5,,"organic-polymer:9/29,ai-controller-circuit:18/53,low-density-structure:9/61","quantum-computer:1","quantum-bot-chassis:1",=0.05,connector,quantum-computer,=0.45,assembler,"0 duplicator-artifact"
+plasma-engine-parts,=27,,"low-density-structure:18/61","plasma-engine-parts:1","quantum-bot-chassis:1",=0.1,connector,plasma-engine-parts,=0.9,assembler,"0 duplicator-artifact"
+high-energy-connector,=6,,"connector:1,high-energy-laser:1","high-energy-connector:1","stellar-research-bot:1",=1/45,connector,high-energy-connector,=0.4,assembler,"0 duplicator-artifact"
+high-energy-laser,=30,,"solid-state-laser:1,organic-polymer:20/29","high-energy-laser:1","high-energy-connector:1",=1/9,connector,high-energy-laser,=1,assembler,"0 duplicator-artifact"
+solid-state-laser,=30,,"low-density-structure:20/61,ai-controller-circuit:20/53","solid-state-laser:1","high-energy-laser:1",=1/9,connector,solid-state-laser,=1,assembler,"0 duplicator-artifact"
+connector,=6,,"low-density-structure:8/61,medium-density-structure:1/29","connector:1","high-energy-connector:1",=1/45,connector,connector,=0.4,assembler,"0 duplicator-artifact"
+provider-cargo-hold,=3,,"cargo-hold:1,ai-controller-circuit:6/53","provider-cargo-hold:1","stellar-research-bot:1",=1/90,connector,provider-cargo-hold,=0.4,assembler,"0 duplicator-artifact"
+cargo-hold,=3,,"medium-density-structure:4/29","cargo-hold:1","provider-cargo-hold:1",=1/90,connector,cargo-hold,=0.4,assembler,"0 duplicator-artifact"
+command-core,=3,,"medium-density-structure:8/29,robotic-parts:0.4","command-core:1","stellar-research-bot:1",=1/90,connector,command-core,=0.4,assembler,"0 duplicator-artifact"
+robotic-parts,=60,,"medium-density-structure:10/29","robotic-parts:1","command-core:0.4,mass-energy-converter:0.3,fabricator:0.3",=2/9,connector,robotic-parts,=2,assembler,"0 duplicator-artifact"
+organic-polymer,=87,,,,"quantum-computer:9/29,high-energy-laser:20/29",=29/90,connector,,,,
+ai-controller-circuit,=159,,,,"provider-cargo-hold:6/53,quantum-computer:18/53,singularity-field-generator:9/53,solid-state-laser:20/53",=53/90,connector,,,,
+low-density-structure,=183,,,,"quantum-computer:9/61,plasma-engine-parts:18/61,fabricator:6/61,connector:8/61,solid-state-laser:20/61",=61/90,connector,,,,
+medium-density-structure,=174,,,,"command-core:8/29,mass-energy-converter:6/29,robotic-parts:10/29,connector:1/29,cargo-hold:4/29",=29/45,connector,,,,
